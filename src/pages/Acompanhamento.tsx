@@ -58,6 +58,10 @@ import {
   ArrowDownCircle
 } from "lucide-react";
 
+interface TransacaoComSaldo extends Transacao {
+  saldoAcumuladoLinha: number;
+}
+
 const QuickDateButton = ({ currentData, onUpdate }: { currentData: string; onUpdate: (novaData: string) => void }) => {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const dataFormatada = currentData.split('T')[0];
@@ -96,7 +100,8 @@ const Acompanhamento = () => {
   const [mesSelecionado, setMesSelecionado] = useState("");
   const [editandoId, setEditandoId] = useState<string | null>(null);
 
-  const [priorizarPendentes, setPriorizarPendentes] = useState(true);
+  // Padrão false para a linha do tempo cronológica vir ordenada e o saldo fazer sentido visualmente de cima para baixo
+  const [priorizarPendentes, setPriorizarPendentes] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState<'todos' | 'receita' | 'despesa'>('todos');
 
   const { toast } = useToast();
@@ -129,7 +134,7 @@ const Acompanhamento = () => {
   }, [mesSelecionado]);
 
   const aplicarOrdenacaoPadrao = (lista: Transacao[]) => {
-    return lista.sort((a, b) => {
+    return [...lista].sort((a, b) => {
       const dataA = a.data.split('T')[0];
       const dataB = b.data.split('T')[0];
       if (dataA !== dataB) return dataA.localeCompare(dataB);
@@ -174,17 +179,37 @@ const Acompanhamento = () => {
     }
   };
 
-  const transacoesExibidas = useMemo(() => {
-    let lista = filtroTipo === 'todos' ? [...transacoes] : transacoes.filter(t => t.tipo === filtroTipo);
+  // Calcula a linha do tempo do saldo acumulado antes de aplicar filtros visuais
+  const transacoesExibidas = useMemo<TransacaoComSaldo[]>(() => {
+    let saldoCorrente = resumo?.saldoInicial ?? 0;
+
+    const comLinhaDoTempo: TransacaoComSaldo[] = transacoes.map((t) => {
+      const val = Number(t.valor) || 0;
+      if (t.tipo === 'receita') {
+        saldoCorrente += val;
+      } else if (t.tipo === 'despesa') {
+        saldoCorrente -= val;
+      }
+      return {
+        ...t,
+        saldoAcumuladoLinha: saldoCorrente,
+      };
+    });
+
+    let lista = filtroTipo === 'todos'
+      ? comLinhaDoTempo
+      : comLinhaDoTempo.filter(t => t.tipo === filtroTipo);
+
     if (priorizarPendentes) {
-      lista.sort((a, b) => {
+      lista = [...lista].sort((a, b) => {
         if (a.status === 'previsto' && b.status === 'efetivado') return -1;
         if (a.status === 'efetivado' && b.status === 'previsto') return 1;
         return 0;
       });
     }
+
     return lista;
-  }, [transacoes, filtroTipo, priorizarPendentes]);
+  }, [transacoes, resumo, filtroTipo, priorizarPendentes]);
 
   const opcoesMeses = useMemo(() => {
     if (!mesSelecionado) return [];
@@ -222,7 +247,7 @@ const Acompanhamento = () => {
         cartao_id: atual.cartao_id || undefined,
         status: atual.status,
       });
-      toast({ title: "Data alterada!" });
+      toast({ title: "Data alterada e linha do tempo recalculada!" });
       carregarDados();
     } catch (error) {
       toast({ title: "Erro ao mudar data", variant: "destructive" });
@@ -368,7 +393,7 @@ const Acompanhamento = () => {
           </div>
         </div>
 
-        {/* Faixa de Resumo Rápido do Mês Selecionado (Estilo Início) */}
+        {/* Faixa de Resumo Rápido do Mês Selecionado */}
         <Card className="relative overflow-hidden rounded-2xl glass-card shadow-md border-t-2 border-t-primary/50">
           <div className="pointer-events-none absolute -top-20 -left-20 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -right-20 h-48 w-48 rounded-full bg-indigo-500/10 blur-3xl" />
@@ -388,7 +413,7 @@ const Acompanhamento = () => {
                     {resumo ? formatarMoeda(resumo.saldoAtualAcumulado) : "..."}
                   </p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Efetivado no mês
+                    Efetivado acumulado
                   </p>
                 </div>
               </div>
@@ -620,7 +645,17 @@ const Acompanhamento = () => {
                 <div className="order-1 lg:order-2 space-y-4">
                   <div className="bg-muted/30 p-4 rounded-lg border flex flex-col gap-3">
                     <div className="flex justify-between items-center">
-                      <h3 className="font-bold">Extrato</h3>
+                      <div>
+                        <h3 className="font-bold">Extrato e Evolução do Saldo</h3>
+                        {resumo && resumo.saldoInicial !== 0 && (
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Saldo vindo de meses anteriores:{" "}
+                            <span className={`font-semibold ${resumo.saldoInicial >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                              {formatarMoeda(resumo.saldoInicial)}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 text-xs gap-1">
@@ -687,69 +722,88 @@ const Acompanhamento = () => {
                         <p className="text-xs text-muted-foreground">Use o formulário ao lado ou cadastre uma recorrência em Configurações.</p>
                       </div>
                     ) : (
-                      transacoesExibidas.map((transacao, index) => (
-                        <div key={transacao.id} className={`group flex items-center justify-between p-4 border rounded-xl shadow-sm hover:shadow-md transition-all ${transacao.status === 'previsto' ? 'bg-background border-l-4 border-l-primary' : 'bg-muted/40 opacity-80'}`}>
-                          <div className="flex items-center gap-4 overflow-hidden">
-                            {filtroTipo === 'todos' && !priorizarPendentes && (
-                              <div className="flex gap-0.5 mr-1">
-                                <Button variant="ghost" size="icon" className="h-6 w-6 p-0" onClick={() => moverItem(index, 'cima')} disabled={index === 0}>
-                                  <ArrowUp className="w-3 h-3" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-6 w-6 p-0" onClick={() => moverItem(index, 'baixo')} disabled={index === transacoesExibidas.length - 1}>
-                                  <ArrowDown className="w-3 h-3" />
-                                </Button>
-                              </div>
-                            )}
+                      transacoesExibidas.map((transacao, index) => {
+                        const saldoPositivo = transacao.saldoAcumuladoLinha >= 0;
 
-                            <div className={`p-2 rounded-full ${transacao.tipo === 'receita' ? 'bg-green-500/15' : 'bg-red-500/15'}`}>
-                              {transacao.tipo === 'receita' ? <TrendingUp className="w-5 h-5 text-green-600 dark:text-green-400" /> : <TrendingDown className="w-5 h-5 text-red-600 dark:text-red-400" />}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold truncate">{transacao.descricao}</p>
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                                <span className="font-mono font-bold bg-muted px-2 py-0.5 rounded">
-                                  {transacao.data.split('T')[0].split('-').reverse().join('/')}
-                                </span>
-                                <Badge variant="secondary" className="font-normal">
-                                  {transacao.nome_categoria}
-                                </Badge>
-                                {transacao.status === 'previsto' && (
-                                  <span className="text-primary font-medium flex items-center gap-1">
-                                    <AlertCircle className="w-3 h-3" /> Previsto
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="text-right pl-4">
-                            <p className={`font-bold ${transacao.tipo === 'receita' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                              {transacao.tipo === 'despesa' ? '-' : '+'}{formatarMoeda(transacao.valor)}
-                            </p>
-                            <div className="flex justify-end gap-1 mt-2 opacity-80 group-hover:opacity-100 transition-opacity">
-                              <QuickDateButton
-                                currentData={transacao.data}
-                                onUpdate={(novaData) => handleAlterarData(transacao.id, novaData)}
-                              />
-                              {transacao.status === 'previsto' ? (
-                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-green-600" onClick={() => handleEfetivar(transacao.id)} title="Confirmar Pagamento">
-                                  <CheckCircle2 className="w-4 h-4" />
-                                </Button>
-                              ) : (
-                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-amber-500" onClick={() => handleReverter(transacao.id)} title="Reverter para Previsto">
-                                  <Undo2 className="w-4 h-4" />
-                                </Button>
+                        return (
+                          <div key={transacao.id} className={`group flex items-center justify-between p-4 border rounded-xl shadow-sm hover:shadow-md transition-all ${transacao.status === 'previsto' ? 'bg-background border-l-4 border-l-primary' : 'bg-muted/40 opacity-85'}`}>
+                            <div className="flex items-center gap-4 overflow-hidden">
+                              {filtroTipo === 'todos' && !priorizarPendentes && (
+                                <div className="flex gap-0.5 mr-1">
+                                  <Button variant="ghost" size="icon" className="h-6 w-6 p-0" onClick={() => moverItem(index, 'cima')} disabled={index === 0}>
+                                    <ArrowUp className="w-3 h-3" />
+                                  </Button>
+                                  <Button variant="ghost" size="icon" className="h-6 w-6 p-0" onClick={() => moverItem(index, 'baixo')} disabled={index === transacoesExibidas.length - 1}>
+                                    <ArrowDown className="w-3 h-3" />
+                                  </Button>
+                                </div>
                               )}
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleEditar(transacao)}>
-                                <Pencil className="w-3.5 h-3.5" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-destructive" onClick={() => handleRemover(transacao.id)}>
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
+
+                              <div className={`p-2 rounded-full shrink-0 ${transacao.tipo === 'receita' ? 'bg-green-500/15' : 'bg-red-500/15'}`}>
+                                {transacao.tipo === 'receita' ? <TrendingUp className="w-5 h-5 text-green-600 dark:text-green-400" /> : <TrendingDown className="w-5 h-5 text-red-600 dark:text-red-400" />}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold truncate">{transacao.descricao}</p>
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                                  <span className="font-mono font-bold bg-muted px-2 py-0.5 rounded">
+                                    {transacao.data.split('T')[0].split('-').reverse().join('/')}
+                                  </span>
+                                  <Badge variant="secondary" className="font-normal">
+                                    {transacao.nome_categoria}
+                                  </Badge>
+                                  {transacao.status === 'previsto' && (
+                                    <span className="text-primary font-medium flex items-center gap-1">
+                                      <AlertCircle className="w-3 h-3" /> Previsto
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right pl-4 shrink-0">
+                              <p className={`font-bold ${transacao.tipo === 'receita' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                {transacao.tipo === 'despesa' ? '-' : '+'}{formatarMoeda(transacao.valor)}
+                              </p>
+
+                              {/* Indicador de Evolução do Saldo (Linha do Tempo) */}
+                              <div className="mt-1 flex justify-end">
+                                <span
+                                  title="Saldo acumulado após este lançamento"
+                                  className={`inline-flex items-center gap-1 text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md border ${
+                                    saldoPositivo
+                                      ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20'
+                                      : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                                  }`}
+                                >
+                                  Saldo: {formatarMoeda(transacao.saldoAcumuladoLinha)}
+                                </span>
+                              </div>
+
+                              <div className="flex justify-end gap-1 mt-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                                <QuickDateButton
+                                  currentData={transacao.data}
+                                  onUpdate={(novaData) => handleAlterarData(transacao.id, novaData)}
+                                />
+                                {transacao.status === 'previsto' ? (
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-green-600" onClick={() => handleEfetivar(transacao.id)} title="Confirmar Pagamento">
+                                    <CheckCircle2 className="w-4 h-4" />
+                                  </Button>
+                                ) : (
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-amber-500" onClick={() => handleReverter(transacao.id)} title="Reverter para Previsto">
+                                    <Undo2 className="w-4 h-4" />
+                                  </Button>
+                                )}
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleEditar(transacao)}>
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-destructive" onClick={() => handleRemover(transacao.id)}>
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>

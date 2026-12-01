@@ -46,6 +46,20 @@ export interface Resumo {
   saldoFinalProjetado: number;
 }
 
+type CategoriaRelacionada = { categorias?: { nome: string } | null };
+
+type TransacaoProjetada = Pick<Transacao, 'descricao' | 'valor' | 'tipo' | 'status' | 'data'> & {
+  user_id: string;
+  lancamento_fixo_id: string | null;
+  categoria_id: string | null;
+};
+
+type AtualizacaoTransacao = Pick<Transacao, 'descricao' | 'valor' | 'data' | 'status'> & {
+  tipo?: Transacao['tipo'];
+  categoria_id: string | null;
+  cartao_id: string | null;
+};
+
 const getCurrentUserId = async () => {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) throw new Error("Usuário não autenticado");
@@ -97,7 +111,7 @@ export const gerarProjecoesLancamentoFixo = async (
     if (pointer < mesAtual) pointer = mesAtual;
   }
 
-  const novasTransacoes: any[] = [];
+  const novasTransacoes: TransacaoProjetada[] = [];
 
   while (pointer <= fimVig) {
     const ano = pointer.getFullYear();
@@ -148,7 +162,7 @@ export const obterResumo = async (ano: number, mes: number): Promise<Resumo> => 
     const fimMes = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`;
 
     // Busca todas as transações até o fim do mês selecionado para calcular saldo acumulado real e projetado
-    let todasAteFimMes: any[] = [];
+    let todasAteFimMes: Pick<Transacao, 'valor' | 'status' | 'tipo' | 'data'>[] = [];
     let temMais = true;
     let pagina = 0;
     const tamanhoPagina = 1000;
@@ -229,7 +243,7 @@ export const obterTransacoes = async (ano: number, mes: number): Promise<Transac
     const ultimoDia = new Date(ano, mes, 0).getDate();
     const dataFim = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`;
 
-    let todosDados: any[] = [];
+    let todosDados: (Transacao & CategoriaRelacionada)[] = [];
     let temMais = true;
     let pagina = 0;
     const tamanhoPagina = 1000;
@@ -289,7 +303,7 @@ export const editarTransacao = async (id: string, transacao: {
   cartao_id?: string;
 }): Promise<void> => {
   const userId = await getCurrentUserId();
-  const payload: any = {
+  const payload: AtualizacaoTransacao = {
     descricao: transacao.descricao,
     valor: Number(transacao.valor) || 0,
     data: transacao.data,
@@ -332,7 +346,7 @@ export const preverTransacao = async (id: string): Promise<void> => {
 export const obterCategorias = async (): Promise<Categoria[]> => {
   try {
     const userId = await getCurrentUserId();
-    let todosDados: any[] = [];
+    let todosDados: Categoria[] = [];
     let temMais = true;
     let pagina = 0;
     const tamanhoPagina = 1000;
@@ -373,7 +387,7 @@ export const removerCategoria = async (id: string): Promise<void> => {
 export const obterCartoes = async (): Promise<Cartao[]> => {
   try {
     const userId = await getCurrentUserId();
-    let todosDados: any[] = [];
+    let todosDados: Cartao[] = [];
     let temMais = true;
     let pagina = 0;
     const tamanhoPagina = 1000;
@@ -414,7 +428,7 @@ export const removerCartao = async (id: string): Promise<void> => {
 export const obterLancamentosFixos = async (): Promise<LancamentoFixo[]> => {
   try {
     const userId = await getCurrentUserId();
-    let todosDados: any[] = [];
+    let todosDados: (LancamentoFixo & CategoriaRelacionada)[] = [];
     let temMais = true;
     let pagina = 0;
     const tamanhoPagina = 1000;

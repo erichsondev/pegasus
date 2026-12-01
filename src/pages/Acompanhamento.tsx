@@ -582,7 +582,7 @@ const Acompanhamento = () => {
                         <div className="grid grid-cols-2 gap-3">
                           <div>
                             <Label className="text-xs">Tipo</Label>
-                            <Select value={formData.tipo} onValueChange={(v: any) => setFormData({ ...formData, tipo: v })}>
+                            <Select value={formData.tipo} onValueChange={(v) => setFormData({ ...formData, tipo: v as Transacao["tipo"] })}>
                               <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="receita">Receita</SelectItem>

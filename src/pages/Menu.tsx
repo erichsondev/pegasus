@@ -17,6 +17,7 @@ import {
   ArrowDownCircle
 } from "lucide-react";
 import { obterResumo, obterTransacoes } from "@/lib/storage";
+import type { Resumo } from "@/lib/storage";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface TransacaoResumo {
@@ -33,7 +34,7 @@ const Menu = () => {
 
   const nome = user?.user_metadata?.full_name?.split(" ")[0] || user?.email?.split("@")[0] || "Usuário";
   const [saldo, setSaldo] = useState<number | null>(null);
-  const [resumoMes, setResumoMes] = useState<any>(null);
+  const [resumoMes, setResumoMes] = useState<Resumo | null>(null);
   const [saudacao, setSaudacao] = useState("");
   const [proximosVencimentos, setProximosVencimentos] = useState<TransacaoResumo[]>([]);
 

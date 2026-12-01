@@ -390,7 +390,7 @@ const Matriz = () => {
                 </div>
                 <div>
                   <Label>Tipo</Label>
-                  <Select value={novoLancamento.tipo} onValueChange={(v: any) => setNovoLancamento({ ...novoLancamento, tipo: v })}>
+                  <Select value={novoLancamento.tipo} onValueChange={(v) => setNovoLancamento({ ...novoLancamento, tipo: v as LancamentoFixo["tipo"] })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="receita">Receita</SelectItem>

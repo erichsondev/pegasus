@@ -235,7 +235,7 @@ const Graficos = () => {
                   <XAxis dataKey="mes" stroke="#94a3b8" fontSize={12} />
                   <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(val) => `R$ ${val / 1000}k`} />
                   <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} vertical={false} />
-                  <RechartsTooltip formatter={(value: any) => formatarMoeda(Number(value))} />
+                  <RechartsTooltip formatter={(value) => formatarMoeda(Number(value))} />
                   <Legend />
                   <Area type="monotone" dataKey="receitas" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorReceitas)" name="Receitas" />
                   <Area type="monotone" dataKey="despesas" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorDespesas)" name="Despesas" />

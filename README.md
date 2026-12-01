@@ -1,25 +1,21 @@
-# 🐎 Pegasus Finance
+# Pegasus Finance
 
-Uma plataforma *Serverless* de Gestão Financeira Pessoal projetada para velocidade, automação e clareza visual. O Pegasus ajuda você a registrar despesas, gerenciar transações recorrentes e visualizar sua saúde financeira através de dashboards interativos com um design moderno (*Glassmorphism*).
+Aplicação web de finanças pessoais com acompanhamento de receitas e despesas, lançamentos fixos, matriz e gráficos.
 
-## 🚀 Live Demo
-**[https://pegasus-taupe.vercel.app/](https://pegasus-taupe.vercel.app/)**
+O frontend usa React, TypeScript, Vite e Recharts. Os fluxos do frontend usam Supabase para autenticação e persistência. O repositório também inclui uma API Express com PostgreSQL em `index.cjs`.
 
-## 🛠 Stack Tecnológica
-- **Frontend:** React + Vite, TypeScript, Tailwind CSS, Shadcn/UI, Lucide React.
-- **Backend as a Service (BaaS):** Supabase (PostgreSQL).
-- **Autenticação:** Supabase Auth.
-- **Gráficos:** Recharts.
-- **Deploy:** Vercel.
+## Desenvolvimento
 
-## ✨ Principais Funcionalidades
-- **Motor de Recorrência Inteligente:** Um sistema que projeta, sincroniza e gera lançamentos fixos futuros diretamente no frontend de forma otimizada.
-- **Segurança Nativa (RLS):** Utilização de Row Level Security (RLS) no Supabase, garantindo total privacidade e isolamento dos dados de cada usuário.
-- **Dashboards em Tempo Real:** Gráficos interativos para análise de evolução patrimonial, DRE gerencial e métricas de fechamento de mês.
-- **UI/UX Premium:** Interface totalmente responsiva construída com um tema translúcido (efeito *glass*) para uma experiência fluida e imersiva.
+Instale as dependências com `npm ci` e configure um ambiente de teste a partir do [exemplo](.env.example). Execute `npm run dev` e acesse `http://localhost:8080`. Use `npm run build` e `npm run lint` para validar alterações.
 
-## 🔧 Instalação e Execução Local
+## Manutenção
 
-1. Clone o repositório: 
-```bash
-git clone [https://github.com/erichsondev/pegasus.git](https://github.com/erichsondev/pegasus.git)
+- [Instalação](docs/INSTALLATION.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Banco de dados](docs/DATABASE.md)
+- [Integrações e APIs](docs/INTEGRATIONS.md)
+- [Implantação e versionamento](docs/DEPLOYMENT.md)
+- [Histórico](CHANGELOG.md)
+- [Contribuição](CONTRIBUTING.md)
+- [Segurança](SECURITY.md)
+- [Diretrizes para agentes](AGENTS.md)

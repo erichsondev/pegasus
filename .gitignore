@@ -25,3 +25,5 @@ dist-ssr
 
 # Arquivos de Ambiente (Segurança)
 .env
+.env.*
+!.env.example

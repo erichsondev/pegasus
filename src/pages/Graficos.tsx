@@ -1,356 +1,300 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDownCircle, ArrowUpCircle, ChartNoAxesCombined, CirclePercent, Wallet, type LucideIcon } from "lucide-react";
+import { GraficoEvolucaoMensal, GraficosDeDespesas } from "@/components/GraficosFinanceiros";
 import { Navigation } from "@/components/Navigation";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Legend } from "recharts";
-import { ArrowUpCircle, ArrowDownCircle, DollarSign, TrendingUp, AlertCircle, PieChart as PieChartIcon } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  calcularProporcao,
+  consolidarInteligencia,
+  formatarMoeda,
+  formatarPercentual,
+  listarMeses,
+  obterPeriodoInicial,
+  type AnaliseFinanceira,
+  type CenarioFinanceiro,
+} from "@/lib/inteligenciaFinanceira";
 import { obterTransacoes, type Transacao } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6'];
+const card = "glass-card rounded-2xl border-border/60";
+const textoReceita = "text-green-700 dark:text-green-400";
+const textoDespesa = "text-red-700 dark:text-red-400";
+const textoSaldo = (saldo: number) => saldo < 0 ? textoDespesa : textoReceita;
+const celulaValor = "whitespace-nowrap px-2 text-right tabular-nums sm:px-4";
+const campoMes = "h-9 min-w-0 px-2 text-xs [color-scheme:light] dark:[color-scheme:dark] sm:text-sm";
+
+function Indicador({ titulo, valor, icone: Icone, cor, detalhe }: {
+  titulo: string;
+  valor: string;
+  icone: LucideIcon;
+  cor: string;
+  detalhe?: string;
+}) {
+  return (
+    <Card className={cn(card, "min-w-0")}>
+      <CardContent className="space-y-2 p-4 sm:p-5">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <Icone className={cn("h-4 w-4 shrink-0", cor)} aria-hidden="true" />
+          {titulo}
+        </h2>
+        <p className={cn("break-words text-xl font-semibold tracking-tight tabular-nums sm:text-2xl", cor)}>{valor}</p>
+        {detalhe && <p className="text-xs text-muted-foreground">{detalhe}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Fechamento({ analise }: { analise: AnaliseFinanceira }) {
+  const { despesasEfetivadas, despesasProjetadas, maioresGastos } = analise;
+  const progresso = calcularProporcao(despesasEfetivadas, despesasProjetadas);
+  const maiorMagnitude = Math.max(1, ...maioresGastos.map(({ valor }) => Math.abs(valor)));
+
+  return (
+    <Card className={cn(card, "min-w-0")}>
+      <CardHeader>
+        <CardTitle className="text-xl">Fechamento</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+            <p className="font-medium">Despesas efetivadas</p>
+            <span className="font-semibold tabular-nums">{formatarPercentual(progresso)}</span>
+          </div>
+          {progresso !== null && (
+            <Progress value={Math.min(100, Math.max(0, progresso * 100))} className="h-1.5" aria-label="Despesas efetivadas sobre o total projetado" />
+          )}
+          <p className="text-xs text-muted-foreground">
+            {formatarMoeda(despesasEfetivadas)} de {formatarMoeda(despesasProjetadas)} projetados
+          </p>
+        </div>
+
+        <div className="space-y-3 border-t border-border/60 pt-4">
+          <h4 className="text-sm font-medium">Maiores gastos por descrição</h4>
+          {maioresGastos.length > 0 ? (
+            <ol className="space-y-3">
+              {maioresGastos.map(({ nome, valor }) => (
+                <li key={nome} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 break-words text-muted-foreground">{nome}</span>
+                    <span className="shrink-0 font-medium tabular-nums">{formatarMoeda(valor)}</span>
+                  </div>
+                  <div className="h-1 rounded-full bg-muted" aria-hidden="true">
+                    <div className="h-full rounded-full bg-red-600/65 dark:bg-red-400/65" style={{ width: `${Math.abs(valor) / maiorMagnitude * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="text-sm text-muted-foreground">Nenhuma despesa para classificar neste cenário.</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DreGerencial({ analise }: { analise: AnaliseFinanceira }) {
+  const { receitas, despesas, saldo, margem, receitasPorCategoria, despesasPorCategoria } = analise;
+  const temMovimento = receitasPorCategoria.length > 0 || despesasPorCategoria.length > 0;
+  const grupos = [
+    { titulo: "(+) Receitas brutas", total: receitas, categorias: receitasPorCategoria, cor: textoReceita, vazio: "Nenhuma receita no cenário selecionado." },
+    { titulo: "(−) Despesas por categoria", total: despesas, categorias: despesasPorCategoria, cor: textoDespesa, vazio: "Nenhuma despesa no cenário selecionado." },
+  ];
+
+  return (
+    <Card className={card}>
+      <CardHeader>
+        <CardTitle className="text-xl">DRE gerencial</CardTitle>
+        <CardDescription>Análise vertical sobre a receita bruta do cenário selecionado.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {temMovimento ? (
+          <>
+            <div className="rounded-xl border border-border/60">
+              <Table aria-label="Demonstração do resultado do período">
+                <TableHeader>
+                  <TableRow className="border-border/60">
+                    <TableHead scope="col" className="px-2 sm:px-4">Conta</TableHead>
+                    <TableHead scope="col" className={celulaValor}>Valor</TableHead>
+                    <TableHead scope="col" className={celulaValor}>% da receita</TableHead>
+                  </TableRow>
+                </TableHeader>
+                {grupos.map(({ titulo, total, categorias, cor, vazio }) => (
+                  <TableBody key={titulo} className="border-b border-border/60">
+                    <TableRow className={cn("border-border/60 bg-muted/50 font-semibold", cor)}>
+                      <th scope="rowgroup" className="px-2 py-3 text-left sm:px-4">{titulo}</th>
+                      <TableCell className={cn(celulaValor, "py-3")}>{formatarMoeda(total)}</TableCell>
+                      <TableCell className={cn(celulaValor, "py-3")}>{formatarPercentual(calcularProporcao(total, receitas))}</TableCell>
+                    </TableRow>
+                    {categorias.map(({ nome, valor }) => (
+                      <TableRow key={nome} className="border-border/60">
+                        <th scope="row" className="break-words py-2.5 pl-4 pr-2 text-left font-normal text-muted-foreground sm:pl-8">{nome}</th>
+                        <TableCell className={cn(celulaValor, "py-2.5")}>{formatarMoeda(valor)}</TableCell>
+                        <TableCell className={cn(celulaValor, "py-2.5 text-muted-foreground")}>{formatarPercentual(calcularProporcao(valor, receitas))}</TableCell>
+                      </TableRow>
+                    ))}
+                    {categorias.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={3} className="px-4 py-2.5 text-muted-foreground sm:px-8">{vazio}</TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                ))}
+                <TableFooter className="border-border/60">
+                  <TableRow className={saldo < 0 ? "bg-red-500/10" : "bg-green-500/10"}>
+                    <th scope="row" className="px-2 py-3 text-left font-semibold sm:px-4">(=) Resultado líquido</th>
+                    <TableCell className={cn(celulaValor, "py-3 font-semibold", textoSaldo(saldo))}>{formatarMoeda(saldo)}</TableCell>
+                    <TableCell className={cn(celulaValor, "py-3")}>
+                      {margem === null ? "—" : (
+                        <Badge variant="outline" className={cn("border-current", textoSaldo(saldo))}>
+                          <span className="sr-only">Margem líquida </span>{formatarPercentual(margem)}
+                        </Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </div>
+            {margem === null && (
+              <p className="mt-3 text-xs text-muted-foreground">Os percentuais são calculados quando a receita bruta é positiva.</p>
+            )}
+          </>
+        ) : <p className="rounded-xl border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">Nenhuma receita ou despesa para compor o DRE neste cenário.</p>}
+      </CardContent>
+    </Card>
+  );
+}
 
 const Graficos = () => {
-  const [mesInicio, setMesInicio] = useState("");
-  const [mesFim, setMesFim] = useState("");
-  const [transacoes, setTransacoes] = useState<Transacao[]>([]);
-  const { toast } = useToast();
+  const [periodo, setPeriodo] = useState(obterPeriodoInicial);
+  const [cenario, setCenario] = useState<CenarioFinanceiro>("projetado");
+  const [tentativa, setTentativa] = useState(0);
+  const { inicio, fim } = periodo;
+  const consulta = useMemo(() => ({ meses: listarMeses(inicio, fim), tentativa }), [inicio, fim, tentativa]);
+  const [resultado, setResultado] = useState<{ consulta: typeof consulta; transacoes: Transacao[] | null }>();
+  const transacoes = resultado?.consulta === consulta ? resultado.transacoes : undefined;
+  const analise = useMemo(() => (
+    transacoes ? consolidarInteligencia(transacoes, consulta.meses, cenario) : null
+  ), [transacoes, consulta.meses, cenario]);
 
   useEffect(() => {
     document.title = "Inteligência Financeira | Pegasus Finance";
-    const hoje = new Date();
-    const mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
-
-    const dataInicio = new Date();
-    dataInicio.setMonth(dataInicio.getMonth() - 3);
-    const mesPassado = `${dataInicio.getFullYear()}-${String(dataInicio.getMonth() + 1).padStart(2, '0')}`;
-
-    setMesInicio(mesPassado);
-    setMesFim(mesAtual);
   }, []);
 
   useEffect(() => {
-    if (mesInicio && mesFim) {
-      carregarDados();
-    }
-  }, [mesInicio, mesFim]);
+    if (consulta.meses.length === 0) return;
+    let vigente = true;
 
-  const carregarDados = async () => {
-    try {
-      const start = new Date(mesInicio + "-02");
-      const end = new Date(mesFim + "-02");
-      let todasTransacoes: Transacao[] = [];
-
-      for (let d = new Date(start); d <= end; d.setMonth(d.getMonth() + 1)) {
-        const ano = d.getFullYear();
-        const mes = d.getMonth() + 1;
-        const dados = await obterTransacoes(ano, mes);
-        todasTransacoes = [...todasTransacoes, ...dados];
+    async function carregarDados() {
+      const todasTransacoes: Transacao[] = [];
+      try {
+        for (const mesAno of consulta.meses) {
+          const [ano, mes] = mesAno.split("-").map(Number);
+          const dados = await obterTransacoes(ano, mes, { propagarErro: true });
+          if (!vigente) return;
+          for (const transacao of dados) todasTransacoes.push(transacao);
+        }
+        setResultado({ consulta, transacoes: todasTransacoes });
+      } catch {
+        if (vigente) setResultado({ consulta, transacoes: null });
       }
-      setTransacoes(todasTransacoes);
-    } catch (error) {
-      toast({ title: "Erro ao carregar dados", variant: "destructive" });
     }
-  };
 
-  const kpis = useMemo(() => {
-    const receitas = transacoes.filter(t => t.tipo === 'receita').reduce((acc, t) => acc + Number(t.valor), 0);
-    const despesas = transacoes.filter(t => t.tipo === 'despesa').reduce((acc, t) => acc + Number(t.valor), 0);
-    const saldo = receitas - despesas;
-    const economia = receitas > 0 ? ((receitas - despesas) / receitas) * 100 : 0;
-
-    const despesasEfetivadas = transacoes
-      .filter(t => t.tipo === 'despesa' && t.status === 'efetivado')
-      .reduce((acc, t) => acc + Number(t.valor), 0);
-
-    const progressoFechamento = despesas > 0 ? (despesasEfetivadas / despesas) * 100 : 0;
-
-    return { receitas, despesas, saldo, economia, despesasEfetivadas, progressoFechamento };
-  }, [transacoes]);
-
-  const dadosCategorias = useMemo(() => {
-    const map = new Map();
-    transacoes.filter(t => t.tipo === 'despesa').forEach(t => {
-      const cat = t.nome_categoria || 'Outros';
-      const val = Number(t.valor);
-      map.set(cat, (map.get(cat) || 0) + val);
-    });
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-  }, [transacoes]);
-
-  const maioresGastos = useMemo(() => {
-    const gastosMap = new Map<string, number>();
-
-    transacoes
-      .filter(t => t.tipo === 'despesa')
-      .forEach(t => {
-        const currentTotal = gastosMap.get(t.descricao) || 0;
-        gastosMap.set(t.descricao, currentTotal + Number(t.valor));
-      });
-
-    return Array.from(gastosMap.entries())
-      .map(([descricao, valor]) => ({ descricao, valor }))
-      .sort((a, b) => b.valor - a.valor)
-      .slice(0, 5);
-  }, [transacoes]);
-
-  const dadosEvolucao = useMemo(() => {
-    const map = new Map();
-    transacoes.forEach(t => {
-      const mesAno = t.data.substring(0, 7);
-      if (!map.has(mesAno)) map.set(mesAno, { mes: mesAno, receitas: 0, despesas: 0 });
-      const atual = map.get(mesAno);
-      if (t.tipo === 'receita') atual.receitas += Number(t.valor);
-      else atual.despesas += Number(t.valor);
-    });
-
-    const ordenados = Array.from(map.values()).sort((a, b) => a.mes.localeCompare(b.mes));
-
-    let saldoAcumulado = 0;
-    return ordenados.map(item => {
-      const resultadoMes = item.receitas - item.despesas;
-      saldoAcumulado += resultadoMes;
-      return {
-        ...item,
-        acumulado: saldoAcumulado
-      };
-    });
-  }, [transacoes]);
-
-  const dreData = useMemo(() => {
-    const receitasMap = new Map();
-    const despesasMap = new Map();
-
-    transacoes.forEach(t => {
-      const cat = t.nome_categoria || 'Sem Categoria';
-      const val = Number(t.valor);
-      if (t.tipo === 'receita') receitasMap.set(cat, (receitasMap.get(cat) || 0) + val);
-      else despesasMap.set(cat, (despesasMap.get(cat) || 0) + val);
-    });
-
-    return {
-      receitas: Array.from(receitasMap.entries()).map(([nome, valor]) => ({ nome, valor })),
-      despesas: Array.from(despesasMap.entries()).map(([nome, valor]) => ({ nome, valor })),
-    };
-  }, [transacoes]);
-
-  const formatarMoeda = (valor: number) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
-  };
+    void carregarDados();
+    return () => { vigente = false; };
+  }, [consulta]);
 
   return (
     <div className="min-h-screen pb-20">
       <Navigation title="Inteligência" />
-      <div className="max-w-7xl mx-auto pt-24 p-6 space-y-8 animate-fade-in">
-        {/* Cabeçalho Hero no Padrão Benefícios 360 */}
-        <div className="text-white bg-black/50 p-8 rounded-2xl backdrop-blur-md border border-white/10 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div className="flex items-center gap-6">
-            <div className="p-4 bg-primary/20 rounded-full shrink-0">
-              <PieChartIcon className="h-12 w-12 text-primary" />
+      <main className="mx-auto max-w-7xl space-y-6 px-4 pt-24 sm:px-6">
+        <header className="flex flex-col justify-between gap-6 rounded-2xl border border-white/10 bg-black/50 p-5 text-white shadow-lg backdrop-blur-md sm:p-8 lg:flex-row lg:items-center">
+          <div className="flex items-start gap-4 sm:items-center">
+            <div className="shrink-0 rounded-xl bg-primary/20 p-2.5 sm:p-3.5">
+              <ChartNoAxesCombined className="h-6 w-6 text-sky-200 sm:h-8 sm:w-8" aria-hidden="true" />
             </div>
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold mb-2">Inteligência Financeira</h1>
-              <p className="text-base md:text-lg text-gray-200">
-                Evolução patrimonial, análise de categorias e DRE gerencial.
-              </p>
+            <div className="space-y-1.5">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">Inteligência Financeira</h1>
+              <p className="text-sm text-slate-200 sm:text-base">Evolução do saldo, distribuição dos gastos e DRE gerencial.</p>
             </div>
           </div>
 
-          <div className="flex gap-3 items-center bg-background text-foreground p-3 rounded-xl border shadow-md">
-            <div>
-              <label className="text-[10px] font-bold text-muted-foreground uppercase block">Início</label>
-              <Input type="month" value={mesInicio} onChange={(e) => setMesInicio(e.target.value)} className="h-8 text-xs" />
+          <fieldset className="glass-card grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-border/60 p-2 text-foreground sm:gap-3 sm:p-3">
+            <legend className="sr-only">Período da análise</legend>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="mes-inicio" className="text-xs text-muted-foreground">Mês inicial</Label>
+              <Input id="mes-inicio" type="month" value={inicio} onChange={(event) => setPeriodo({ inicio: event.target.value, fim })} className={campoMes} />
             </div>
-            <div>
-              <label className="text-[10px] font-bold text-muted-foreground uppercase block">Fim</label>
-              <Input type="month" value={mesFim} onChange={(e) => setMesFim(e.target.value)} className="h-8 text-xs" />
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="mes-fim" className="text-xs text-muted-foreground">Mês final</Label>
+              <Input id="mes-fim" type="month" value={fim} onChange={(event) => setPeriodo({ inicio, fim: event.target.value })} className={campoMes} />
             </div>
+          </fieldset>
+        </header>
+
+        <Card className={cn(card, "flex flex-wrap items-center justify-between gap-3 p-3 sm:px-5")}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p id="cenario-financeiro" className="text-sm font-medium">Cenário</p>
+            <ToggleGroup
+              type="single"
+              aria-labelledby="cenario-financeiro"
+              value={cenario}
+              onValueChange={(valor) => {
+                if (valor === "realizado" || valor === "projetado") setCenario(valor);
+              }}
+              size="sm"
+              className="rounded-lg border border-border/60 bg-muted/50 p-0.5"
+            >
+              <ToggleGroupItem value="realizado" className="data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm">Realizado</ToggleGroupItem>
+              <ToggleGroupItem value="projetado" className="data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm">Projetado</ToggleGroupItem>
+            </ToggleGroup>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="glass-card">
-            <CardContent className="p-6 flex flex-col gap-1">
-              <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <ArrowUpCircle className="w-4 h-4 text-green-500" /> Receitas
-              </span>
-              <span className="text-2xl font-bold">{formatarMoeda(kpis.receitas)}</span>
-            </CardContent>
-          </Card>
-          <Card className="glass-card">
-            <CardContent className="p-6 flex flex-col gap-1">
-              <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <ArrowDownCircle className="w-4 h-4 text-red-500" /> Despesas
-              </span>
-              <span className="text-2xl font-bold">{formatarMoeda(kpis.despesas)}</span>
-            </CardContent>
-          </Card>
-            <Card className="glass-card border-l-4 border-l-primary">
-            <CardContent className="p-6 flex flex-col gap-1">
-              <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-primary" /> Saldo Líquido
-              </span>
-              <span className={`text-2xl font-bold ${kpis.saldo >= 0 ? 'text-primary' : 'text-red-600 dark:text-red-400'}`}>
-                {formatarMoeda(kpis.saldo)}
-              </span>
-            </CardContent>
-          </Card>
-          <Card className="glass-card">
-            <CardContent className="p-6 flex flex-col gap-4">
-              <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-primary" /> Economia
-                </span>
-                <span className={`text-xl font-bold ${kpis.economia > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-500'}`}>
-                  {kpis.economia.toFixed(1)}%
-                </span>
-              </div>
-              <Progress value={Math.max(0, kpis.economia)} className="h-2" />
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid lg:grid-cols-3 gap-8">
-          <Card className="lg:col-span-2 glass-card">
-            <CardHeader>
-              <CardTitle>Evolução Patrimonial</CardTitle>
-              <CardDescription>Entradas, saídas e acúmulo de capital no período.</CardDescription>
-            </CardHeader>
-            <CardContent className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={dadosEvolucao} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorReceitas" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorDespesas" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="mes" stroke="#94a3b8" fontSize={12} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(val) => `R$ ${val / 1000}k`} />
-                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} vertical={false} />
-                  <RechartsTooltip formatter={(value) => formatarMoeda(Number(value))} />
-                  <Legend />
-                  <Area type="monotone" dataKey="receitas" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorReceitas)" name="Receitas" />
-                  <Area type="monotone" dataKey="despesas" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#colorDespesas)" name="Despesas" />
-                  <Line type="monotone" dataKey="acumulado" stroke="#3b82f6" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} name="Patrimônio Acumulado" />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="text-lg">Fechamento</CardTitle>
-              <CardDescription>Percentual efetivado e top gastos.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div>
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-muted-foreground">Despesas Pagas</span>
-                  <span className="font-bold">{kpis.progressoFechamento.toFixed(1)}%</span>
-                </div>
-                <Progress value={kpis.progressoFechamento} className="h-3" />
-              </div>
-
-              <div className="bg-muted/40 p-4 rounded-lg border">
-                <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-500" /> Top Gastos
-                </h4>
-                <div className="space-y-3">
-                  {maioresGastos.map((t, index) => (
-                    <div key={index} className="flex justify-between items-center text-sm">
-                      <span className="truncate w-36 text-muted-foreground" title={t.descricao}>{t.descricao}</span>
-                      <span className="font-medium">{formatarMoeda(Number(t.valor))}</span>
-                    </div>
-                  ))}
-                  {maioresGastos.length === 0 && <p className="text-xs text-muted-foreground text-center">Sem dados</p>}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="glass-card shadow-md">
-          <Tabs defaultValue="categorias" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 rounded-none border-b bg-transparent h-auto p-0">
-              <TabsTrigger value="categorias" className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-primary/5 rounded-none py-4">
-                Despesas por Categoria
-              </TabsTrigger>
-              <TabsTrigger value="dre" className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-primary/5 rounded-none py-4">
-                DRE Gerencial
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="categorias" className="p-6 md:p-8">
-              <div className="h-[350px] flex flex-col md:flex-row items-center">
-                <div className="w-full md:w-1/2 h-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={dadosCategorias}
-                        cx="50%" cy="50%"
-                        innerRadius={60} outerRadius={90}
-                        paddingAngle={2}
-                        dataKey="value"
-                      >
-                        {dadosCategorias.map((_, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip formatter={(value: number) => formatarMoeda(value)} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="w-full md:w-1/2 grid grid-cols-2 gap-3 text-sm pl-4 max-h-[300px] overflow-y-auto">
-                  {dadosCategorias.map((entry, index) => (
-                    <div key={index} className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
-                      <span className="truncate">{entry.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="dre" className="p-6 md:p-8">
-              <div className="space-y-6">
-                <div>
-                  <h4 className="font-bold text-green-600 dark:text-green-400 border-b pb-1 mb-2">Receitas</h4>
-                  {dreData.receitas.map((r, i) => (
-                    <div key={i} className="flex justify-between text-sm text-muted-foreground py-0.5">
-                      <span>{r.nome}</span><span>{formatarMoeda(r.valor)}</span>
-                    </div>
-                  ))}
-                  <div className="flex justify-between font-bold mt-2 pt-2 border-t">
-                    <span>Total Receitas</span><span>{formatarMoeda(kpis.receitas)}</span>
-                  </div>
-                </div>
-                <div>
-                  <h4 className="font-bold text-red-600 dark:text-red-400 border-b pb-1 mb-2">Despesas</h4>
-                  {dreData.despesas.map((r, i) => (
-                    <div key={i} className="flex justify-between text-sm text-muted-foreground py-0.5">
-                      <span>{r.nome}</span><span>{formatarMoeda(r.valor)}</span>
-                    </div>
-                  ))}
-                  <div className="flex justify-between font-bold mt-2 pt-2 border-t">
-                    <span>Total Despesas</span><span>{formatarMoeda(kpis.despesas)}</span>
-                  </div>
-                </div>
-                <div className={`flex justify-between font-bold text-lg p-4 rounded-xl ${kpis.saldo >= 0 ? 'bg-green-500/15 text-green-600 dark:text-green-400' : 'bg-red-500/15 text-red-600 dark:text-red-400'}`}>
-                  <span>Resultado Líquido</span><span>{formatarMoeda(kpis.saldo)}</span>
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {cenario === "realizado" ? "Lançamentos efetivados" : "Lançamentos efetivados e previstos"}
+          </p>
         </Card>
-      </div>
+
+        {analise ? (
+          <>
+            <section aria-label="Indicadores do período" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              <Indicador titulo="Receitas brutas" valor={formatarMoeda(analise.receitas)} icone={ArrowUpCircle} cor={textoReceita} />
+              <Indicador titulo="Despesas" valor={formatarMoeda(analise.despesas)} icone={ArrowDownCircle} cor={textoDespesa} />
+              <Indicador titulo="Saldo líquido" valor={formatarMoeda(analise.saldo)} icone={Wallet} cor={textoSaldo(analise.saldo)} />
+              <Indicador
+                titulo="Renda comprometida"
+                valor={formatarPercentual(analise.comprometimento)}
+                icone={CirclePercent}
+                cor={analise.comprometimento > 1 ? textoDespesa : "text-primary"}
+                detalhe={analise.margem === null ? "Sem receita positiva" : `Margem líquida de ${formatarPercentual(analise.margem)}`}
+              />
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <GraficoEvolucaoMensal analise={analise} />
+              <Fechamento analise={analise} />
+            </div>
+
+            <GraficosDeDespesas analise={analise} mesFinal={fim} />
+            <DreGerencial analise={analise} />
+          </>
+        ) : (
+          <Card className={cn(card, "space-y-3 p-6 text-sm text-muted-foreground")}>
+            {consulta.meses.length === 0 ? (
+              <p role="status">Selecione um mês inicial e um mês final igual ou posterior.</p>
+            ) : transacoes === null ? (
+              <>
+                <p role="alert">Não foi possível carregar os dados do período.</p>
+                <Button variant="outline" size="sm" onClick={() => setTentativa((anterior) => anterior + 1)}>Tentar novamente</Button>
+              </>
+            ) : <p role="status">Carregando dados do período…</p>}
+          </Card>
+        )}
+      </main>
     </div>
   );
 };

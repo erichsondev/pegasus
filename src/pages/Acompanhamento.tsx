@@ -168,7 +168,7 @@ const Acompanhamento = () => {
 
   const moverItem = (index: number, direcao: 'cima' | 'baixo') => {
     if (filtroTipo !== 'todos' || priorizarPendentes) {
-      toast({ title: "Atenção", description: "Desative filtros ('Todos' e 'Pendentes') para reordenar manualmente.", variant: "secondary" });
+      toast({ title: "Atenção", description: "Desative filtros ('Todos' e 'Pendentes') para reordenar manualmente." });
       return;
     }
     const novaLista = [...transacoes];

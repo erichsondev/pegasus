@@ -236,7 +236,11 @@ export const obterResumo = async (ano: number, mes: number): Promise<Resumo> => 
 };
 
 // ===== TRANSAÇÕES =====
-export const obterTransacoes = async (ano: number, mes: number): Promise<Transacao[]> => {
+export const obterTransacoes = async (
+  ano: number,
+  mes: number,
+  { propagarErro = false }: { propagarErro?: boolean } = {},
+): Promise<Transacao[]> => {
   try {
     const userId = await getCurrentUserId();
     const dataInicio = `${ano}-${String(mes).padStart(2, '0')}-01`;
@@ -269,6 +273,7 @@ export const obterTransacoes = async (ano: number, mes: number): Promise<Transac
     }));
   } catch (error) {
     console.error('Erro ao obter transações:', error);
+    if (propagarErro) throw error;
     return [];
   }
 };

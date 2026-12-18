@@ -5,7 +5,7 @@ import {
   Sun,
   Home,
   LayoutDashboard,
-  PieChart,
+  ChartNoAxesCombined,
   Settings,
   LogOut,
   User,
@@ -37,18 +37,18 @@ export const Navigation = ({ title }: NavigationProps) => {
 
   return (
     <nav className="fixed top-0 left-0 right-0 bg-background/80 backdrop-blur-md border-b z-50">
-      <div className="max-w-7xl mx-auto px-6 py-3">
-        <div className="flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 py-3 sm:px-6">
+        <div className="flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo e Título */}
-          <Link to="/menu" className="flex items-center gap-3 shrink-0">
+          <Link to="/menu" className="flex items-center gap-2 shrink-0 sm:gap-3">
             <img
               src={logo}
               alt="Pegasus Finance"
-              className="h-10 w-10 object-contain bg-white p-1 rounded-lg shadow-sm"
+              className="h-9 w-9 object-contain bg-white p-1 rounded-lg shadow-sm sm:h-10 sm:w-10"
             />
             <div className="flex items-center">
-              <span className="font-semibold text-xl pr-2 border-r text-foreground">
-                Pegasus Finance
+              <span className="hidden font-semibold text-sm text-foreground min-[375px]:inline sm:border-r sm:pr-2 sm:text-xl">
+                Pegasus<span className="hidden sm:inline"> Finance</span>
               </span>
               {title && (
                 <span className="hidden sm:inline font-normal text-base text-muted-foreground pl-2">
@@ -64,10 +64,10 @@ export const Navigation = ({ title }: NavigationProps) => {
               <Button
                 variant={location.pathname === "/menu" ? "default" : "ghost"}
                 size="sm"
-                className="gap-2"
+                className="gap-2 px-2 sm:px-3"
               >
                 <Home className="h-4 w-4" />
-                <span className="hidden md:inline">Início</span>
+                <span className="sr-only md:not-sr-only">Início</span>
               </Button>
             </Link>
 
@@ -75,10 +75,10 @@ export const Navigation = ({ title }: NavigationProps) => {
               <Button
                 variant={location.pathname === "/acompanhamento" ? "default" : "ghost"}
                 size="sm"
-                className="gap-2"
+                className="gap-2 px-2 sm:px-3"
               >
                 <LayoutDashboard className="h-4 w-4" />
-                <span className="hidden md:inline">Acompanhamento</span>
+                <span className="sr-only md:not-sr-only">Acompanhamento</span>
               </Button>
             </Link>
 
@@ -86,10 +86,10 @@ export const Navigation = ({ title }: NavigationProps) => {
               <Button
                 variant={location.pathname === "/graficos" ? "default" : "ghost"}
                 size="sm"
-                className="gap-2"
+                className="gap-2 px-2 sm:px-3"
               >
-                <PieChart className="h-4 w-4" />
-                <span className="hidden md:inline">Inteligência</span>
+                <ChartNoAxesCombined className="h-4 w-4" />
+                <span className="sr-only md:not-sr-only">Inteligência</span>
               </Button>
             </Link>
 
@@ -97,17 +97,17 @@ export const Navigation = ({ title }: NavigationProps) => {
               <Button
                 variant={location.pathname === "/matriz" ? "default" : "ghost"}
                 size="sm"
-                className="gap-2"
+                className="gap-2 px-2 sm:px-3"
               >
                 <Settings className="h-4 w-4" />
-                <span className="hidden md:inline">Configurações</span>
+                <span className="sr-only md:not-sr-only">Configurações</span>
               </Button>
             </Link>
 
             {/* Alternador de Tema (Claro / Escuro / Sistema) */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" title="Alternar tema">
+                <Button variant="ghost" size="icon" title="Alternar tema" className="h-8 w-8 sm:h-10 sm:w-10">
                   <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
                   <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
                   <span className="sr-only">Alternar tema</span>
@@ -130,7 +130,7 @@ export const Navigation = ({ title }: NavigationProps) => {
               variant="ghost"
               size="sm"
               onClick={() => fazerLogout()}
-              className="text-muted-foreground hover:text-destructive gap-1.5"
+              className="text-muted-foreground hover:text-destructive gap-1.5 px-2 sm:px-3"
               title="Sair"
             >
               <LogOut className="h-4 w-4" />

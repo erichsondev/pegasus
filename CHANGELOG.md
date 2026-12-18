@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## Em desenvolvimento
+
+- Corrigido o posicionamento dos balões dos gráficos em áreas com rolagem horizontal.
+
 ## 0.1.0
 
 - Documentados a arquitetura, a configuração local e o procedimento de implantação.

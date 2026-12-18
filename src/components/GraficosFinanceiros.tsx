@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { CalendarDays } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, ReferenceLine, Text, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ const eixo = { axisLine: false, tickLine: false, tickMargin: 10, fontSize: 11 };
 const cursor = { fill: "hsl(var(--muted) / 0.6)" };
 const grade = { vertical: false, stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.18, strokeDasharray: "3 4" };
 const eixoMonetario = { ...eixo, tickFormatter: formatarEixoMonetario, width: 76 };
+const origemTooltip = { x: 0, y: 0 };
 const paletaCategorias = [
   "#d44b62", "#327ac6", "#178775", "#915dca", "#b76a20", "#358ba6",
   "#c34a98", "#698026", "#5a6fcc", "#a5503b", "#477760", "#866238",
@@ -30,9 +31,49 @@ const configMensal = {
   acumulado: { label: "Saldo acumulado", color: "hsl(var(--primary))" },
 } satisfies ChartConfig;
 
-function QuadroTooltip({ titulo, children }: { titulo: string; children: ReactNode }) {
+function QuadroTooltip({ titulo, areaRef, coordenada, children }: {
+  titulo: string;
+  areaRef: RefObject<HTMLDivElement>;
+  coordenada?: { x?: number; y?: number };
+  children: ReactNode;
+}) {
+  const quadroRef = useRef<HTMLDivElement>(null);
+  const { x, y } = coordenada ?? {};
+
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    const quadro = quadroRef.current;
+    if (!area || !quadro || x === undefined || y === undefined) return;
+
+    function posicionar() {
+      const margem = 8;
+      const distancia = 10;
+      const esquerda = area.scrollLeft;
+      const direita = esquerda + area.clientWidth;
+      quadro.style.maxWidth = `min(16rem, ${area.clientWidth - margem * 2}px)`;
+      const largura = quadro.offsetWidth;
+      const preferencia = x + distancia + largura <= direita - margem
+        ? x + distancia
+        : x - largura - distancia;
+      const horizontal = Math.max(esquerda + margem, Math.min(preferencia, direita - largura - margem));
+      const vertical = Math.max(margem, Math.min(y + distancia, area.clientHeight - quadro.offsetHeight - margem));
+      quadro.style.transform = `translate(${horizontal}px, ${vertical}px)`;
+      quadro.style.visibility = x < esquerda || x > direita ? "hidden" : "";
+    }
+
+    posicionar();
+    const observador = new ResizeObserver(posicionar);
+    observador.observe(area);
+    observador.observe(quadro);
+    area.addEventListener("scroll", posicionar, { passive: true });
+    return () => {
+      observador.disconnect();
+      area.removeEventListener("scroll", posicionar);
+    };
+  }, [areaRef, x, y]);
+
   return (
-    <div className="glass-card w-max max-w-[min(16rem,calc(100vw-3rem))] space-y-2 rounded-xl border border-border/60 p-3 text-xs text-foreground shadow-lg">
+    <div ref={quadroRef} className="glass-card w-max space-y-2 rounded-xl border border-border/60 p-3 text-xs text-foreground shadow-lg">
       <p className="break-words font-semibold">{titulo}</p>
       {children}
     </div>
@@ -73,6 +114,7 @@ function RotuloCategoria({ x = 0, y = 0, payload }: { x?: number; y?: number; pa
 }
 
 export function GraficoEvolucaoMensal({ analise }: { analise: AnaliseFinanceira }) {
+  const areaRef = useRef<HTMLDivElement>(null);
   const temMovimento = analise.receitasPorCategoria.length > 0 || analise.despesasPorCategoria.length > 0;
 
   return (
@@ -83,7 +125,7 @@ export function GraficoEvolucaoMensal({ analise }: { analise: AnaliseFinanceira 
       </CardHeader>
       <CardContent>
         {temMovimento ? (
-          <div className="overflow-x-auto pb-2" role="region" aria-label="Gráfico de evolução mensal" tabIndex={0}>
+          <div ref={areaRef} className="overflow-x-auto pb-2" role="region" aria-label="Gráfico de evolução mensal" tabIndex={0}>
             <ChartContainer config={configMensal} className="h-72 w-full" style={{ minWidth: 92 + analise.evolucao.length * 58 }}>
               <ComposedChart accessibilityLayer data={analise.evolucao} barSize={24} barGap={6} margin={{ top: 12, right: 12, bottom: 4 }}>
                 <CartesianGrid {...grade} />
@@ -93,8 +135,9 @@ export function GraficoEvolucaoMensal({ analise }: { analise: AnaliseFinanceira 
                 <ChartTooltip
                   cursor={cursor}
                   isAnimationActive={false}
-                  content={({ active, label, payload }) => active && payload?.length ? (
-                    <QuadroTooltip titulo={formatarMes(String(label))}>
+                  position={origemTooltip}
+                  content={({ active, label, payload, coordinate }) => active && payload?.length ? (
+                    <QuadroTooltip titulo={formatarMes(String(label))} areaRef={areaRef} coordenada={coordinate}>
                       {payload.map(({ name, value, color, dataKey }) => (
                         <LinhaTooltip key={String(dataKey)} nome={String(name)} valor={Number(value)} cor={color} />
                       ))}
@@ -115,6 +158,8 @@ export function GraficoEvolucaoMensal({ analise }: { analise: AnaliseFinanceira 
 }
 
 export function GraficosDeDespesas({ analise, mesFinal }: { analise: AnaliseFinanceira; mesFinal: string }) {
+  const areaCategoriasRef = useRef<HTMLDivElement>(null);
+  const areaDiariaRef = useRef<HTMLDivElement>(null);
   const { categoriasDiarias, despesasPorCategoria, dias, nomesCategoriasDespesa, pico } = analise;
   const cores = new Map(nomesCategoriasDespesa.map((nome, indice) => [
     nome,
@@ -142,7 +187,7 @@ export function GraficosDeDespesas({ analise, mesFinal }: { analise: AnaliseFina
         </CardHeader>
         <CardContent>
           {despesasPorCategoria.length > 0 ? (
-            <div className="overflow-x-auto pb-2" role="region" aria-label="Gráfico de despesas por categoria" tabIndex={0}>
+            <div ref={areaCategoriasRef} className="overflow-x-auto pb-2" role="region" aria-label="Gráfico de despesas por categoria" tabIndex={0}>
               <ChartContainer config={{}} className="h-72 w-full" style={{ minWidth: 92 + despesasPorCategoria.length * larguraCategoria }}>
                 <BarChart accessibilityLayer data={despesasPorCategoria} margin={{ top: 28, right: 12 }}>
                   <CartesianGrid {...grade} />
@@ -151,12 +196,13 @@ export function GraficosDeDespesas({ analise, mesFinal }: { analise: AnaliseFina
                   <ChartTooltip
                     cursor={cursor}
                     isAnimationActive={false}
-                    content={({ active, label, payload }) => {
+                    position={origemTooltip}
+                    content={({ active, label, payload, coordinate }) => {
                       if (!active || !payload?.length) return null;
                       const valor = Number(payload[0].value);
                       const proporcao = calcularProporcao(valor, analise.despesas);
                       return (
-                        <QuadroTooltip titulo={String(label)}>
+                        <QuadroTooltip titulo={String(label)} areaRef={areaCategoriasRef} coordenada={coordinate}>
                           <p className="font-semibold tabular-nums">{formatarMoeda(valor)}</p>
                           {proporcao !== null && (
                             <p className="text-muted-foreground">{formatarPercentual(proporcao)} das despesas do período</p>
@@ -192,7 +238,7 @@ export function GraficosDeDespesas({ analise, mesFinal }: { analise: AnaliseFina
         <CardContent>
           {series.length > 0 ? (
             <>
-              <div className="overflow-x-auto pb-2" role="region" aria-label="Gráfico diário de gastos" tabIndex={0}>
+              <div ref={areaDiariaRef} className="overflow-x-auto pb-2" role="region" aria-label="Gráfico diário de gastos" tabIndex={0}>
                 <ChartContainer config={configDiario} className="h-72 w-full" style={{ minWidth: 92 + dias.length * 24 }}>
                   <BarChart accessibilityLayer data={dadosDiarios} stackOffset="sign" margin={{ top: 12, right: 12 }}>
                     <CartesianGrid {...grade} />
@@ -201,13 +247,14 @@ export function GraficosDeDespesas({ analise, mesFinal }: { analise: AnaliseFina
                     <ChartTooltip
                       cursor={cursor}
                       isAnimationActive={false}
+                      position={origemTooltip}
                       wrapperStyle={{ pointerEvents: "auto", zIndex: 10 }}
-                      content={({ active, label }) => {
+                      content={({ active, label, coordinate }) => {
                         const dia = dias[Number(label) - 1];
                         if (!active || !dia) return null;
 
                         return (
-                          <QuadroTooltip titulo={formatarData(dia.data)}>
+                          <QuadroTooltip titulo={formatarData(dia.data)} areaRef={areaDiariaRef} coordenada={coordinate}>
                             <p className="flex justify-between gap-3 border-t border-border/60 pt-2">
                               <span>Total gasto</span>
                               <strong className="tabular-nums">{formatarMoeda(dia.total)}</strong>
